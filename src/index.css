@@ -1,18 +1,34 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --breakpoint-xs: 26rem;
+  --font-display: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  input,
+  textarea,
+  button {
+    font-family: inherit;
   }
 }
 
-/* Crisp print stylesheet so Print / Save as PDF always outputs the full call sheet */
+/* Crisp print stylesheet preserving the forest emerald call sheet styling */
 @media print {
   @page {
     margin: 0.45in;
@@ -20,7 +36,7 @@
 
   body {
     background: #ffffff !important;
-    color: #171614 !important;
+    color: #051f20 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -51,7 +67,7 @@
   .print-sheet {
     display: block !important;
     box-shadow: none !important;
-    border: 1px solid #dfd9ce !important;
+    border: 1px solid #8eb69b !important;
     max-width: 100% !important;
     margin: 0 !important;
     -webkit-print-color-adjust: exact !important;

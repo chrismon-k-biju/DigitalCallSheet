@@ -51,8 +51,8 @@ function createPinIcon(L) {
     className: '',
     html: `<div style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;transform:translate(-50%,-100%);">
       <svg width="28" height="34" viewBox="0 0 28 34" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M14 0C6.268 0 0 6.268 0 14C0 23.625 14 34 14 34C14 34 28 23.625 28 14C28 6.268 21.732 0 14 0Z" fill="#C83E2B"/>
-        <circle cx="14" cy="13.5" r="5.5" fill="#FFFFFF"/>
+        <path d="M14 0C6.268 0 0 6.268 0 14C0 23.625 14 34 14 34C14 34 28 23.625 28 14C28 6.268 21.732 0 14 0Z" fill="#163832"/>
+        <circle cx="14" cy="13.5" r="5.5" fill="#DAF1DE"/>
       </svg>
     </div>`,
     iconSize: [0, 0],
@@ -338,7 +338,7 @@ export default function LocationPickerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-5 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-5 backdrop-blur-[2px]"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -347,13 +347,13 @@ export default function LocationPickerModal({
         role="dialog"
         aria-modal="true"
         aria-label="Select location on map"
-        className="flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#DFD9CE] bg-white shadow-2xl max-h-[90vh]"
+        className="flex w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl border border-[#8EB69B]/70 bg-white shadow-2xl max-h-[92dvh]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-[#ECE8DF] px-4 py-3 sm:px-5">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-[#DAF1DE] bg-[#051F20] px-4 py-3 sm:px-5 text-[#DAF1DE]">
           <div className="flex items-center gap-2">
-            <MapPin className="h-4 w-4 text-[#C83E2B]" />
-            <h3 className="text-sm font-semibold text-[#171614]">
+            <MapPin className="h-4 w-4 text-[#8EB69B]" />
+            <h3 className="text-sm font-bold text-white">
               Select Location
             </h3>
           </div>
@@ -362,28 +362,29 @@ export default function LocationPickerModal({
               href={googleMapsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg border border-[#DDD7CC] bg-[#FAF9F6] px-2.5 py-1 text-xs font-medium text-[#3C3934] hover:border-[#171614] hover:text-[#171614] transition-colors"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#8EB69B]/35 bg-[#163832] px-2.5 py-1 text-xs font-medium text-[#DAF1DE] hover:bg-[#235347] transition-colors"
             >
-              <span>Open Google Maps</span>
+              <span>Google Maps</span>
               <ExternalLink className="h-3 w-3" />
             </a>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close map picker"
-              className="rounded-lg p-1 text-[#736D64] hover:bg-[#F0EDE6] hover:text-[#171614] cursor-pointer"
+              className="rounded-lg p-1 text-[#8EB69B] hover:bg-[#163832] hover:text-white cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         </div>
 
+        <div className="flex-1 overflow-y-auto">
         {/* Search / Paste Google Maps Link */}
-        <div className="border-b border-[#ECE8DF] bg-[#FAF9F6] px-4 py-3 sm:px-5">
+        <div className="border-b border-[#8EB69B]/35 bg-[#F6FAF7] px-4 py-3 sm:px-5">
           <form onSubmit={handleSearch} className="space-y-1.5">
             <label
               htmlFor="map-search-input"
-              className="block text-[11px] font-medium uppercase tracking-wider text-[#6B665E]"
+              className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#235347]"
             >
               Search place or paste Google Maps link
             </label>
@@ -393,12 +394,12 @@ export default function LocationPickerModal({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-[#DDD7CC] bg-white px-3 py-2 text-sm text-[#171614] focus:border-[#171614] focus:outline-none"
+                className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#8EB69B]/65 bg-white px-3 py-2 text-base sm:text-sm text-[#051F20] focus:border-[#235347] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={searching || !query.trim()}
-                className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#171614] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2F2D29] disabled:opacity-40 cursor-pointer"
+                className="min-h-[42px] shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#0B2B26] px-3.5 py-2 text-xs font-medium text-[#DAF1DE] hover:bg-[#163832] disabled:opacity-40 cursor-pointer"
               >
                 {searching ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -413,7 +414,7 @@ export default function LocationPickerModal({
                 onClick={handleUseMyLocation}
                 title="Use my current location"
                 aria-label="Use my current location"
-                className="shrink-0 inline-flex items-center justify-center rounded-xl border border-[#DDD7CC] bg-white px-2.5 py-2 text-[#4A463F] hover:border-[#171614] hover:text-[#171614] disabled:opacity-40 cursor-pointer"
+                className="min-h-[42px] shrink-0 inline-flex items-center justify-center rounded-xl border border-[#8EB69B]/70 bg-white px-2.5 py-2 text-[#163832] hover:border-[#235347] hover:bg-[#DAF1DE]/45 disabled:opacity-40 cursor-pointer"
               >
                 {locating ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -425,16 +426,16 @@ export default function LocationPickerModal({
           </form>
 
           {results.length > 0 && (
-            <ul className="mt-2 max-h-36 divide-y divide-[#EFECE6] overflow-y-auto rounded-xl border border-[#DFD9CE] bg-white">
+            <ul className="mt-2 max-h-36 divide-y divide-[#DAF1DE] overflow-y-auto rounded-xl border border-[#8EB69B]/60 bg-white">
               {results.map((item) => (
                 <li key={item.place_id}>
                   <button
                     type="button"
                     onClick={() => chooseResult(item)}
-                    className="flex w-full items-start gap-2 px-3 py-2 text-left text-xs hover:bg-[#FAF8F4] cursor-pointer"
+                    className="flex w-full items-start gap-2 px-3 py-2 text-left text-xs hover:bg-[#F6FAF7] cursor-pointer"
                   >
-                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C83E2B]" />
-                    <span className="text-[#171614] leading-snug">
+                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#235347]" />
+                    <span className="text-[#051F20] leading-snug">
                       {item.display_name}
                     </span>
                   </button>
@@ -444,33 +445,34 @@ export default function LocationPickerModal({
           )}
 
           {statusMsg && (
-            <p className="mt-2 text-xs text-[#6B665E]">{statusMsg}</p>
+            <p className="mt-2 text-xs text-[#235347]">{statusMsg}</p>
           )}
         </div>
 
         {/* Interactive Map Canvas */}
-        <div className="relative h-64 sm:h-72 w-full bg-[#EFECE6]">
+        <div className="relative h-52 sm:h-72 w-full bg-[#DAF1DE]/40">
           <div ref={mapElRef} className="h-full w-full z-0" />
           {!mapReady && (
-            <div className="absolute inset-0 flex items-center justify-center bg-[#EFECE6] text-xs text-[#6B665E]">
+            <div className="absolute inset-0 flex items-center justify-center bg-[#F6FAF7] text-xs text-[#235347]">
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               Loading map…
             </div>
           )}
         </div>
+        </div>
 
         {/* Selected Location Confirmation */}
-        <div className="border-t border-[#ECE8DF] bg-white px-4 py-3 sm:px-5 space-y-2.5">
+        <div className="shrink-0 border-t border-[#8EB69B]/35 bg-white px-4 py-3 sm:px-5 space-y-2.5">
           <div>
             <div className="flex items-center justify-between gap-2 mb-1">
               <label
                 htmlFor="map-selected-label"
-                className="text-[11px] font-medium uppercase tracking-wider text-[#6B665E]"
+                className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#235347]"
               >
                 Selected Location Name
               </label>
               {selectedCoords && (
-                <span className="font-mono text-[10px] text-[#7A746A]">
+                <span className="font-mono text-[10px] text-[#235347]">
                   {selectedCoords.lat.toFixed(5)}, {selectedCoords.lng.toFixed(5)}
                 </span>
               )}
@@ -480,32 +482,27 @@ export default function LocationPickerModal({
               type="text"
               value={selectedName}
               onChange={(e) => setSelectedName(e.target.value)}
-              className="w-full rounded-xl border border-[#DDD7CC] bg-[#FCFBF9] px-3 py-1.5 text-sm text-[#171614] focus:border-[#171614] focus:bg-white focus:outline-none"
+              className="min-h-[42px] w-full rounded-xl border border-[#8EB69B]/60 bg-[#F6FAF7] px-3 py-1.5 text-base sm:text-sm text-[#051F20] focus:border-[#235347] focus:bg-white focus:outline-none"
             />
           </div>
 
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-[#7D776E]">
-              Click anywhere on the map or drag the pin
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-xl border border-[#DDD7CC] bg-white px-3 py-1.5 text-xs font-medium text-[#4A463F] hover:border-[#171614] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={!selectedName.trim() && !selectedCoords}
-                onClick={handleConfirm}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#171614] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#2F2D29] disabled:opacity-35 cursor-pointer"
-              >
-                <Check className="h-3.5 w-3.5" />
-                Use location
-              </button>
-            </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[38px] rounded-xl border border-[#8EB69B]/70 bg-white px-3 py-1.5 text-xs font-medium text-[#163832] hover:border-[#235347] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!selectedName.trim() && !selectedCoords}
+              onClick={handleConfirm}
+              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#0B2B26] px-3.5 py-1.5 text-xs font-medium text-[#DAF1DE] hover:bg-[#163832] disabled:opacity-35 cursor-pointer"
+            >
+              <Check className="h-3.5 w-3.5" />
+              Use location
+            </button>
           </div>
         </div>
       </div>

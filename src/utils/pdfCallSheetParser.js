@@ -56,11 +56,14 @@ const SCENE_SECTION_REGEX =
 const MIXED_SECTION_REGEX =
   /^(?:(?:unified\s+)?(?:chronological\s+)?schedule|run\s+of\s+show|timeline|day\s+schedule)[:\s\-–—]*$/i;
 
+const NOTES_SECTION_REGEX =
+  /^(?:additional\s+notes?|production\s+notes?|general\s+notes?|special\s+(?:notes?|instructions?)|safety\s+notes?|important\s+notes?|notes?)[:\s\-–—]*$/i;
+
 const IGNORE_SECTION_REGEX =
-  /^(?:crew(?:\s+(?:list|calls?|schedule|roster))?|department\s+heads?|production\s+(?:notes?|info|contacts?|crew|team)|general\s+notes?|notes?|hospital|nearest\s+hospital|parking|weather|contacts?|emergency|equipment|gear|camera\s+package|catering|meals?|walkie\s+channels?|safety|location\s+details?|background\s*\/?\s*extras?|extras?)[:\s\-–—]*$/i;
+  /^(?:crew(?:\s+(?:list|calls?|schedule|roster))?|department\s+heads?|production\s+(?:info|contacts?|crew|team)|hospital|nearest\s+hospital|parking|weather|contacts?|emergency|equipment|gear|camera\s+package|catering|meals?|walkie\s+channels?|safety|location\s+details?|background\s*\/?\s*extras?|extras?)[:\s\-–—]*$/i;
 
 const INLINE_NOTE_START_REGEX =
-  /^(?:production\s+notes?|general\s+notes?|notes?|notice|important|safety\s+note|reminder)\s*:/i;
+  /^(?:additional\s+notes?|production\s+notes?|general\s+notes?|special\s+(?:notes?|instructions?)|safety\s+notes?|important\s+notes?|notes?|notice|important|reminder)\s*:\s*(.*)$/i;
 
 // Table header cell classifiers
 const SCENE_COL_NUM =
@@ -288,7 +291,7 @@ function detectSectionHeading(row) {
   const text = cleanText(row.text);
   if (!text) return null;
 
-  if (INLINE_NOTE_START_REGEX.test(text)) return 'ignore';
+  if (NOTES_SECTION_REGEX.test(text)) return 'notes';
   if (text.length > 64) return null;
   if (extractTimeFromLine(text).time) return null;
 
@@ -299,8 +302,33 @@ function detectSectionHeading(row) {
   return null;
 }
 
+function getRowAnyBoxes(row) {
+  if (Array.isArray(row.colBoxes) && row.colBoxes.length >= 1) {
+    return row.colBoxes
+      .map((b) => ({
+        text: cleanText(b.text),
+        x: b.x,
+        endX: b.endX,
+      }))
+      .filter((b) => b.text);
+  }
+  if (Array.isArray(row.columns) && row.columns.length >= 1) {
+    return row.columns
+      .map((c, idx) => ({
+        text: cleanText(c),
+        x: row.colXs?.[idx] ?? (idx === 0 ? row.x ?? null : null),
+        endX: row.colXs?.[idx] ?? (idx === 0 ? row.x ?? null : null),
+      }))
+      .filter((b) => b.text);
+  }
+  const boxes = getRowCellBoxes(row);
+  if (boxes.length > 0) return boxes;
+  const text = cleanText(row.text);
+  return text ? [{ text, x: typeof row.x === 'number' ? row.x : null, endX: typeof row.x === 'number' ? row.x : null }] : [];
+}
+
 /**
- * Merges a 2-line wrapped table header (e.g., row 1: "SCENE | SET & | CALL", row 2: "# | DESCRIPTION | TIME")
+ * Merges a 2-line wrapped table header (e.g., row 1: "SHOOT DATE | PRIMARY LOCATION | GENERAL", row 2: "CALL")
  * into combined header cell boxes for detection.
  */
 function tryMergeTwoLineHeader(row1, row2) {
@@ -308,10 +336,11 @@ function tryMergeTwoLineHeader(row1, row2) {
   if (extractTimeFromLine(row1.text).time || extractTimeFromLine(row2.text).time) {
     return null;
   }
+  if (parseDateToISO(row2.text)) return null;
   if (row1.text.length > 100 || row2.text.length > 100) return null;
 
   const boxes1 = getRowCellBoxes(row1);
-  const boxes2 = getRowCellBoxes(row2);
+  const boxes2 = getRowAnyBoxes(row2);
   if (boxes1.length < 2 || boxes2.length < 1) return null;
 
   const hasCoords = boxes1.every((b) => typeof b.x === 'number') && boxes2.every((b) => typeof b.x === 'number');
@@ -330,7 +359,7 @@ function tryMergeTwoLineHeader(row1, row2) {
         bestIdx = i;
       }
     }
-    if (bestIdx !== -1 && bestDist <= 40) {
+    if (bestIdx !== -1 && bestDist <= 65) {
       merged[bestIdx] = {
         text: `${merged[bestIdx].text} ${b2.text}`.trim(),
         x: Math.min(merged[bestIdx].x, b2.x),
@@ -451,7 +480,7 @@ function detectTableHeader(cellBoxes) {
  * Aligns a row's cellBoxes onto header column indices using X-coordinates so empty cells
  * in multi-column PDF tables never shift columns.
  */
-function mapCellsToHeaderColumns(cellBoxes, headerBoxes) {
+function mapCellsToHeaderColumns(cellBoxes, headerBoxes, maxDist = 70) {
   if (
     !Array.isArray(headerBoxes) ||
     headerBoxes.length < 2 ||
@@ -473,13 +502,11 @@ function mapCellsToHeaderColumns(cellBoxes, headerBoxes) {
       const hEnd = h.endX ?? h.x;
       const cEnd = cell.endX ?? cell.x;
 
-      // Compute horizontal gap between intervals [cell.x, cEnd] and [h.x, hEnd]
       let dist = 0;
       if (cell.x > hEnd) dist = cell.x - hEnd;
       else if (cEnd < h.x) dist = h.x - cEnd;
       else dist = Math.abs(cell.x - h.x) * 0.25;
 
-      // Also favor matching left edge when column headers are shorter than their data
       const leftDist = Math.abs(cell.x - h.x);
       const score = Math.min(dist, leftDist);
 
@@ -489,7 +516,7 @@ function mapCellsToHeaderColumns(cellBoxes, headerBoxes) {
       }
     }
 
-    if (bestIdx !== -1 && bestDist <= 70) {
+    if (bestIdx !== -1 && bestDist <= maxDist) {
       slots[bestIdx] = slots[bestIdx]
         ? `${slots[bestIdx]} ${cell.text}`.trim()
         : cell.text;
@@ -497,7 +524,7 @@ function mapCellsToHeaderColumns(cellBoxes, headerBoxes) {
     }
   }
 
-  return assigned >= 2 ? slots : null;
+  return assigned >= 1 ? slots : null;
 }
 
 // --- Scene parsers ---
@@ -1193,18 +1220,29 @@ const MONTH_MAP = {
 };
 
 const SHOOT_DATE_HDR =
-  /^(?:shoot(?:ing)?\s+date|filming\s+date|date|day\s+date)$/i;
+  /^(?:shoot(?:ing)?\s+date|date\s+of\s+shoot|filming\s+date|day\s*(?:&|and|\/)\s*date|date|day\s+date)$/i;
 const SHOOT_LOC_HDR =
-  /^(?:primary\s+location|shoot(?:ing)?\s+location|set\s+location|location|venue|address|basecamp(?:\s+location)?)$/i;
+  /^(?:primary\s+location|main\s+location|shoot(?:ing)?\s+location|set\s*(?:\/|&)?\s*location|location(?:\(s\)|s)?|venue|address(?:\s*\/\s*location)?|basecamp(?:\s+location)?)$/i;
 const SHOOT_CALL_HDR =
-  /^(?:general\s+call(?:\s+time)?|crew\s+call(?:\s+time)?|gen\.?\s+call|call\s+time)$/i;
+  /^(?:general\s+call(?:\s+time)?|gen\.?\s+call(?:\s+time)?|crew\s+call(?:\s+time)?|unit\s+call(?:\s+time)?|basecamp\s+call(?:\s+time)?|call\s+time)$/i;
+const SHOOT_STRONG_CALL_HDR =
+  /^(?:general\s+call(?:\s+time)?|gen\.?\s+call(?:\s+time)?|crew\s+call(?:\s+time)?|unit\s+call(?:\s+time)?|basecamp\s+call(?:\s+time)?)$/i;
 
-const INLINE_DATE_REGEX =
-  /^(?:shoot(?:ing)?\s+date|filming\s+date|date)\s*[:\-–—]\s*(.+)$/i;
-const INLINE_GENERAL_CALL_REGEX =
-  /^(?:general\s+call(?:\s+time)?|crew\s+call(?:\s+time)?|gen\.?\s+call)\s*[:\-–—]\s*(.+)$/i;
-const INLINE_LOCATION_REGEX =
-  /^(?:primary\s+location|shoot(?:ing)?\s+location|set\s+location|location|venue|address)\s*[:\-–—]\s*(.+)$/i;
+const NEXT_META_LABEL_LOOKAHEAD =
+  '(?=\\s+(?:shoot(?:ing)?\\s+date|date\\s+of\\s+shoot|filming\\s+date|day\\s*(?:&|and|\\/)\\s*date|date|primary\\s+location|main\\s+location|shoot(?:ing)?\\s+location|set\\s+location|location|venue|address|general\\s+call(?:\\s+time)?|gen\\.?\\s+call|crew\\s+call|unit\\s+call|call\\s+time|email|phone|tel|director|producer)\\s*[:\\-–—]|$)';
+
+const INLINE_DATE_REGEX = new RegExp(
+  `(?:^|[\\s|•·])(?:shoot(?:ing)?\\s+date|date\\s+of\\s+shoot|filming\\s+date|day\\s*(?:&|and|\\/)\\s*date|date)\\s*[:\\-–—]\\s*([^|\\t]+?)${NEXT_META_LABEL_LOOKAHEAD}`,
+  'i'
+);
+const INLINE_GENERAL_CALL_REGEX = new RegExp(
+  `(?:^|[\\s|•·])(?:general\\s+call(?:\\s+time)?|gen\\.?\\s+call(?:\\s+time)?|crew\\s+call(?:\\s+time)?|unit\\s+call(?:\\s+time)?|basecamp\\s+call(?:\\s+time)?)\\s*[:\\-–—]\\s*([^|\\t]+?)${NEXT_META_LABEL_LOOKAHEAD}`,
+  'i'
+);
+const INLINE_LOCATION_REGEX = new RegExp(
+  `(?:^|[\\s|•·])(?:primary\\s+location|main\\s+location|shoot(?:ing)?\\s+location|set\\s*(?:\\/|&)?\\s*location|location|venue|address)\\s*[:\\-–—]\\s*([^|\\t]+?)${NEXT_META_LABEL_LOOKAHEAD}`,
+  'i'
+);
 
 function toValidISO(year, month, day) {
   if (
@@ -1231,15 +1269,24 @@ function toValidISO(year, month, day) {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function parseDateToISO(str) {
+function extractDateWithRemainder(str) {
   const text = String(str || '').trim();
-  if (!text) return '';
+  if (!text) return { date: '', rest: '' };
+
+  const stripMatch = (m, iso) => {
+    const before = text.slice(0, m.index).replace(/\b(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)[.,]?\s*$/i, '');
+    const after = text.slice(m.index + m[0].length);
+    return {
+      date: iso,
+      rest: `${before} ${after}`.replace(/\s+/g, ' ').trim(),
+    };
+  };
 
   // 1. ISO: 2026-12-18 or 2026/12/18
   const isoMatch = text.match(/\b(20\d{2}|19\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
   if (isoMatch) {
     const valid = toValidISO(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
-    if (valid) return valid;
+    if (valid) return stripMatch(isoMatch, valid);
   }
 
   // 2. Month name first: "December 18, 2026", "Mon, Dec 18, 2026", "Dec 18th 2026"
@@ -1249,7 +1296,7 @@ export function parseDateToISO(str) {
   if (monthFirst) {
     const month = MONTH_MAP[monthFirst[1].toLowerCase()];
     const valid = toValidISO(Number(monthFirst[3]), month, Number(monthFirst[2]));
-    if (valid) return valid;
+    if (valid) return stripMatch(monthFirst, valid);
   }
 
   // 3. Day first with month name: "18 December 2026", "18th Dec, 2026"
@@ -1259,7 +1306,7 @@ export function parseDateToISO(str) {
   if (dayFirst) {
     const month = MONTH_MAP[dayFirst[2].toLowerCase()];
     const valid = toValidISO(Number(dayFirst[3]), month, Number(dayFirst[1]));
-    if (valid) return valid;
+    if (valid) return stripMatch(dayFirst, valid);
   }
 
   // 4. Numeric DD-MM-YYYY / DD/MM/YYYY / MM/DD/YYYY (supports 2-digit or 4-digit year)
@@ -1272,25 +1319,43 @@ export function parseDateToISO(str) {
 
     if (p1 > 12) {
       const valid = toValidISO(year, p2, p1);
-      if (valid) return valid;
+      if (valid) return stripMatch(numMatch, valid);
     } else if (p2 > 12) {
       const valid = toValidISO(year, p1, p2);
-      if (valid) return valid;
+      if (valid) return stripMatch(numMatch, valid);
     } else {
-      // Ambiguous (both <= 12): prefer DD-MM-YYYY
       const valid = toValidISO(year, p2, p1) || toValidISO(year, p1, p2);
-      if (valid) return valid;
+      if (valid) return stripMatch(numMatch, valid);
     }
   }
 
-  return '';
+  return { date: '', rest: text };
+}
+
+export function parseDateToISO(str) {
+  return extractDateWithRemainder(str).date;
+}
+
+const BARE_HEADER_FRAGMENT_REGEX =
+  /^(?:call|time|date|general|primary|main|shoot|shooting|crew|unit|sheet|location|venue|address|category|details?|info|day)$/i;
+
+function isShootDayHeaderContinuationRow(row) {
+  if (!row || !row.text) return false;
+  if (extractTimeFromLine(row.text).time || parseDateToISO(row.text)) return false;
+  const boxes = getRowAnyBoxes(row);
+  if (boxes.length === 0) return false;
+  return boxes.every((b) =>
+    b.text
+      .split(/\s+/)
+      .every((w) => BARE_HEADER_FRAGMENT_REGEX.test(cleanText(w)))
+  );
 }
 
 function cleanLocationValue(val) {
   const cleaned = cleanText(
     String(val || '')
       .replace(
-        /\s*(?:[|•·]\s*|\s{2,})(?:general\s+call|crew\s+call|date|shoot\s+date|email|phone|director|producer)\b.*$/i,
+        /\s*(?:[|•·]\s*|\s{2,})(?:general\s+call|crew\s+call|unit\s+call|date|shoot\s+date|email|phone|director|producer)\b.*$/i,
         ''
       )
       .trim()
@@ -1298,10 +1363,40 @@ function cleanLocationValue(val) {
   if (!cleaned || cleaned.length < 2) return '';
   if (EMAIL_OR_URL_REGEX.test(cleaned) || PHONE_REGEX.test(cleaned)) return '';
   if (parseExactTime(cleaned, false)) return '';
-  if (SHOOT_LOC_HDR.test(cleaned) || SHOOT_DATE_HDR.test(cleaned) || SHOOT_CALL_HDR.test(cleaned)) {
+  if (
+    BARE_HEADER_FRAGMENT_REGEX.test(cleaned) ||
+    SHOOT_LOC_HDR.test(cleaned) ||
+    SHOOT_DATE_HDR.test(cleaned) ||
+    SHOOT_CALL_HDR.test(cleaned)
+  ) {
     return '';
   }
   return cleaned;
+}
+
+function classifyShootDayHeaderBoxes(headerBoxes) {
+  let dateIdx = -1;
+  let locIdx = -1;
+  let callIdx = -1;
+  let hits = 0;
+  let hasStrongCall = false;
+
+  headerBoxes.forEach((box, idx) => {
+    const label = cleanText(box.text);
+    if (SHOOT_DATE_HDR.test(label)) {
+      if (dateIdx === -1) dateIdx = idx;
+      hits += 1;
+    } else if (SHOOT_LOC_HDR.test(label)) {
+      if (locIdx === -1) locIdx = idx;
+      hits += 1;
+    } else if (SHOOT_CALL_HDR.test(label)) {
+      if (callIdx === -1) callIdx = idx;
+      if (SHOOT_STRONG_CALL_HDR.test(label)) hasStrongCall = true;
+      hits += 1;
+    }
+  });
+
+  return { dateIdx, locIdx, callIdx, hits, hasStrongCall };
 }
 
 /**
@@ -1312,62 +1407,196 @@ function extractShootDayFromRows(rows) {
   let location = '';
   let generalCallTime = '';
 
-  // Pass 1: Stacked column headers + value row (e.g. "SHOOT DATE | PRIMARY LOCATION | GENERAL CALL")
+  // Pass 1: Stacked column headers + value row(s)
+  // Supports 1-line & 2-line headers, single-box GENERAL CALL cards, merged value cells, and wrapped locations
   const scanLimit = Math.min(rows.length, 30);
   for (let i = 0; i < scanLimit - 1; i += 1) {
-    const headerBoxes = getRowCellBoxes(rows[i]);
-    if (headerBoxes.length < 2) continue;
+    let headerBoxes = getRowCellBoxes(rows[i]);
+    let headerSpan = 1;
 
-    let dateIdx = -1;
-    let locIdx = -1;
-    let callIdx = -1;
-    let hits = 0;
+    let classified = classifyShootDayHeaderBoxes(headerBoxes);
 
-    headerBoxes.forEach((box, idx) => {
-      const label = cleanText(box.text);
-      if (SHOOT_DATE_HDR.test(label)) {
-        dateIdx = idx;
-        hits += 1;
-      } else if (SHOOT_LOC_HDR.test(label)) {
-        locIdx = idx;
-        hits += 1;
-      } else if (SHOOT_CALL_HDR.test(label)) {
-        callIdx = idx;
-        hits += 1;
+    // Always check if rows[i + 1] is a wrapped 2nd line of this Shoot Day header
+    // (e.g., Row 1: "SHOOT DATE | PRIMARY LOCATION | GENERAL", Row 2: "CALL")
+    if (i + 2 < rows.length && headerBoxes.length >= 2) {
+      const merged = tryMergeTwoLineHeader(rows[i], rows[i + 1]);
+      if (merged) {
+        const mergedClassified = classifyShootDayHeaderBoxes(merged);
+        if (
+          mergedClassified.hits > classified.hits ||
+          (classified.hits >= 1 && isShootDayHeaderContinuationRow(rows[i + 1]))
+        ) {
+          headerBoxes = merged;
+          classified = mergedClassified;
+          headerSpan = 2;
+        }
+      } else if (classified.hits >= 2 && isShootDayHeaderContinuationRow(rows[i + 1])) {
+        headerSpan = 2;
       }
-    });
+    }
 
-    // Require at least 2 Shoot Day metadata headers on the row so we don't confuse Cast/Scene tables
-    if (hits >= 2) {
-      const valueRow = rows[i + 1];
-      const valueBoxes = getRowCellBoxes(valueRow);
-      const aligned =
-        mapCellsToHeaderColumns(valueBoxes, headerBoxes) ||
-        (valueBoxes.length === headerBoxes.length ? valueBoxes.map((b) => b.text) : null);
+    const valueRowIdx = i + headerSpan;
+    if (valueRowIdx >= rows.length) continue;
 
-      if (aligned) {
-        if (!date && dateIdx >= 0 && aligned[dateIdx]) {
-          date = parseDateToISO(aligned[dateIdx]);
+    // Handle single-line merged header text like "SHOOT DATE PRIMARY LOCATION GENERAL CALL"
+    const mergedHeaderHit =
+      classified.hits < 2 &&
+      /\b(?:shoot(?:ing)?\s+date|date)\b/i.test(rows[i].text) &&
+      /\b(?:location|venue|address)\b/i.test(rows[i].text) &&
+      /\b(?:general\s+call|crew\s+call|unit\s+call|call\s+time)\b/i.test(rows[i].text);
+
+    if (classified.hits >= 2 || (classified.hits === 1 && classified.hasStrongCall && headerBoxes.length >= 1) || mergedHeaderHit) {
+      const valueRow = rows[valueRowIdx];
+      const valueBoxes = getRowAnyBoxes(valueRow);
+      const { dateIdx, locIdx, callIdx } = classified;
+
+      if (classified.hits >= 2) {
+        const hadLocationBefore = Boolean(location);
+        const applyAlignedSlots = (slots) => {
+          if (!slots) return;
+          if (!date && dateIdx >= 0 && slots[dateIdx]) {
+            date = parseDateToISO(slots[dateIdx]);
+          }
+          if (!generalCallTime && callIdx >= 0 && slots[callIdx]) {
+            generalCallTime =
+              parseExactTime(slots[callIdx], true) ||
+              extractTimeFromLine(slots[callIdx]).time;
+          }
+          if (!location && locIdx >= 0 && slots[locIdx]) {
+            const afterTime = extractTimeFromLine(slots[locIdx]);
+            if (afterTime.time && !generalCallTime) {
+              generalCallTime = afterTime.time;
+            }
+            const afterDate = extractDateWithRemainder(afterTime.rest);
+            if (afterDate.date && !date) {
+              date = afterDate.date;
+            }
+            const rawLoc = afterDate.rest.trim();
+            const cleanedLoc = cleanLocationValue(rawLoc);
+            if (cleanedLoc) {
+              location = rawLoc.endsWith(',') ? `${cleanedLoc},` : cleanedLoc;
+            }
+          }
+        };
+
+        const aligned =
+          mapCellsToHeaderColumns(valueBoxes, headerBoxes, 125) ||
+          (valueBoxes.length === headerBoxes.length
+            ? valueBoxes.map((b) => b.text)
+            : null);
+
+        applyAlignedSlots(aligned);
+
+        // Handle split-baseline value rows (e.g., larger-font time or location sitting on rows[valueRowIdx + 1])
+        let lastConsumedRowIdx = valueRowIdx;
+        const missingExpected =
+          (!date && dateIdx >= 0) ||
+          (!generalCallTime && callIdx >= 0) ||
+          (!location && locIdx >= 0);
+
+        if (missingExpected && valueRowIdx + 1 < rows.length) {
+          const splitRow = rows[valueRowIdx + 1];
+          const splitBoxes = getRowAnyBoxes(splitRow);
+          const isStop =
+            Boolean(detectSectionHeading(splitRow)) ||
+            Boolean(detectTableHeader(getRowCellBoxes(splitRow))) ||
+            PAGE_FOOTER_REGEX.test(splitRow.text);
+          if (!isStop && splitBoxes.length > 0) {
+            const splitAligned = mapCellsToHeaderColumns(splitBoxes, headerBoxes, 125);
+            if (splitAligned) {
+              const beforeKey = `${date}|${location}|${generalCallTime}`;
+              applyAlignedSlots(splitAligned);
+              if (`${date}|${location}|${generalCallTime}` !== beforeKey) {
+                lastConsumedRowIdx = valueRowIdx + 1;
+              }
+            }
+          }
         }
-        if (!location && locIdx >= 0 && aligned[locIdx]) {
-          location = cleanLocationValue(aligned[locIdx]);
+
+        // Fallback if cells merged on valueRow so some expected Shoot Day field is still blank
+        if ((!date && dateIdx >= 0) || (!generalCallTime && callIdx >= 0) || (!location && locIdx >= 0)) {
+          const afterTime = extractTimeFromLine(valueRow.text);
+          if (!generalCallTime && callIdx >= 0 && afterTime.time) {
+            generalCallTime = afterTime.time;
+          }
+          const afterDate = extractDateWithRemainder(afterTime.rest);
+          if (!date && dateIdx >= 0 && afterDate.date) {
+            date = afterDate.date;
+          }
+          if (!location && locIdx >= 0) {
+            const candidate = cleanLocationValue(afterDate.rest);
+            if (candidate) location = candidate;
+          }
         }
-        if (!generalCallTime && callIdx >= 0 && aligned[callIdx]) {
-          generalCallTime =
-            parseExactTime(aligned[callIdx], true) ||
-            extractTimeFromLine(aligned[callIdx]).time;
+
+        // Stitch wrapped 2nd line of a long Location cell if present right below
+        const contRowIdx = lastConsumedRowIdx + 1;
+        if (!hadLocationBefore && location && locIdx >= 0 && contRowIdx < rows.length) {
+          const nextRow = rows[contRowIdx];
+          const nextBoxes = getRowCellBoxes(nextRow);
+          const locHeaderX = headerBoxes[locIdx]?.x;
+          const isNextSection =
+            Boolean(detectSectionHeading(nextRow)) ||
+            Boolean(detectTableHeader(nextBoxes)) ||
+            PAGE_FOOTER_REGEX.test(nextRow.text);
+          const hasTimeOrDate =
+            Boolean(extractTimeFromLine(nextRow.text).time) ||
+            Boolean(parseDateToISO(nextRow.text));
+          const alignedUnderLoc =
+            typeof locHeaderX === 'number' &&
+            nextBoxes.length <= 1 &&
+            Math.abs(nextRow.x - locHeaderX) <= 60;
+
+          if (
+            !isNextSection &&
+            !hasTimeOrDate &&
+            nextRow.text.length >= 2 &&
+            nextRow.text.length <= 80 &&
+            alignedUnderLoc &&
+            !BARE_HEADER_FRAGMENT_REGEX.test(nextRow.text) &&
+            !/^[A-Z0-9\s\-–—]+$/.test(nextRow.text)
+          ) {
+            location = cleanText(`${location} ${nextRow.text}`);
+          } else {
+            location = cleanText(location);
+          }
+        } else if (location) {
+          location = cleanText(location);
         }
+
+        i = lastConsumedRowIdx;
+      } else if (mergedHeaderHit) {
+        const afterTime = extractTimeFromLine(valueRow.text);
+        if (!generalCallTime && afterTime.time) generalCallTime = afterTime.time;
+        const afterDate = extractDateWithRemainder(afterTime.rest);
+        if (!date && afterDate.date) date = afterDate.date;
+        if (!location) {
+          const candidate = cleanLocationValue(afterDate.rest);
+          if (candidate) location = candidate;
+        }
+      } else if (classified.hasStrongCall && callIdx >= 0) {
+        // Single-box GENERAL CALL header (e.g. exported call sheet: "CALL SHEET | GENERAL CALL" above "Mon, Dec 14, 2026 | 6:30 AM")
+        const aligned =
+          mapCellsToHeaderColumns(valueBoxes, headerBoxes, 125) ||
+          (valueBoxes.length === headerBoxes.length
+            ? valueBoxes.map((b) => b.text)
+            : null);
+        const callRaw = aligned?.[callIdx] || valueRow.text;
+        const foundTime =
+          parseExactTime(callRaw, true) || extractTimeFromLine(callRaw).time;
+        if (!generalCallTime && foundTime) generalCallTime = foundTime;
       }
     }
   }
 
-  // Pass 2: Inline "Label: Value" across individual cells and single-column lines
-  for (let i = 0; i < Math.min(rows.length, 40); i += 1) {
+  // Pass 2: Inline "Label: Value" (works both at start of cell AND mid-line!)
+  for (let i = 0; i < Math.min(rows.length, 45); i += 1) {
     const row = rows[i];
     if (PAGE_FOOTER_REGEX.test(row.text)) continue;
 
     const boxes = getRowCellBoxes(row);
-    const candidates = boxes.length >= 2 ? boxes.map((b) => b.text) : [row.text];
+    const candidates =
+      boxes.length >= 2 ? [...boxes.map((b) => b.text), row.text] : [row.text];
 
     for (const rawCandidate of candidates) {
       const text = stripBullets(rawCandidate);
@@ -1395,20 +1624,29 @@ function extractShootDayFromRows(rows) {
   }
 
   // Pass 3: Fallbacks (General/Crew Call schedule row & top-of-page unambiguous date)
-  if (!generalCallTime) {
-    for (const row of rows) {
-      if (/\b(?:general\s+call|crew\s+call)\b/i.test(row.text)) {
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    if (/\b(?:general\s+call|crew\s+call|unit\s+call)\b/i.test(row.text)) {
+      if (!generalCallTime) {
         const { time } = extractTimeFromLine(row.text);
-        if (time) {
-          generalCallTime = time;
-          break;
+        if (time) generalCallTime = time;
+      }
+      if (!location) {
+        const locMatch = row.text.match(
+          /(?:check[\-\s]?in|report\s+to|crew\s+call|general\s+call)\s*(?:[-–—:]\s*|\bat\s+)(.+)$/i
+        );
+        if (locMatch) {
+          const candidate = cleanLocationValue(locMatch[1]);
+          if (candidate && !/^all\s+crew/i.test(candidate)) {
+            location = candidate;
+          }
         }
       }
     }
   }
 
   if (!date) {
-    for (let i = 0; i < Math.min(rows.length, 12); i += 1) {
+    for (let i = 0; i < Math.min(rows.length, 15); i += 1) {
       if (PAGE_FOOTER_REGEX.test(rows[i].text)) continue;
       const found = parseDateToISO(rows[i].text);
       if (found) {
@@ -1429,8 +1667,9 @@ export function detectCallSheetFromRows(rawRows = []) {
   const shootDay = extractShootDayFromRows(rows);
   const rawScenes = [];
   const rawCast = [];
+  const noteLines = [];
 
-  let section = 'unknown'; // 'unknown' | 'scenes' | 'cast' | 'mixed' | 'ignore'
+  let section = 'unknown'; // 'unknown' | 'scenes' | 'cast' | 'mixed' | 'notes' | 'ignore'
   let sceneColMap = null;
   let castColMap = null;
   let sluglineCount = 0;
@@ -1438,6 +1677,25 @@ export function detectCallSheetFromRows(rawRows = []) {
   let lastScene = null;
   let lastSceneDescX = null;
   let pendingSceneLabel = null;
+
+  const appendNoteLine = (rawLine, forceNew = false) => {
+    const hasBullet = /^[\s•▪▸►◦●○■□→➤✓✔*\-–—]+(?=\s*\S)/.test(rawLine) || /^\s*\d+[.)]\s+/.test(rawLine);
+    const cleaned = stripBullets(rawLine)
+      .replace(/^[\-–—]\s+/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleaned) return;
+    if (
+      forceNew ||
+      hasBullet ||
+      noteLines.length === 0 ||
+      /[.!?]$/.test(noteLines[noteLines.length - 1])
+    ) {
+      noteLines.push(cleaned);
+    } else {
+      noteLines[noteLines.length - 1] = `${noteLines[noteLines.length - 1]} ${cleaned}`;
+    }
+  };
 
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i];
@@ -1450,7 +1708,21 @@ export function detectCallSheetFromRows(rawRows = []) {
       continue;
     }
 
-    // 1. Section headings & inline note blocks
+    // 1. Inline note blocks (e.g. "Production Note: All cast and crew...")
+    const inlineNoteMatch = stripBullets(text).match(INLINE_NOTE_START_REGEX);
+    if (inlineNoteMatch) {
+      section = 'notes';
+      sceneColMap = null;
+      castColMap = null;
+      lastScene = null;
+      pendingSceneLabel = null;
+      if (inlineNoteMatch[1] && inlineNoteMatch[1].trim()) {
+        appendNoteLine(inlineNoteMatch[1], true);
+      }
+      continue;
+    }
+
+    // 2. Section headings
     const heading = detectSectionHeading(row);
     if (heading) {
       section = heading;
@@ -1458,6 +1730,25 @@ export function detectCallSheetFromRows(rawRows = []) {
       if (heading !== 'cast') castColMap = null;
       lastScene = null;
       pendingSceneLabel = null;
+      continue;
+    }
+
+    // Collect lines inside a Notes section until the next section/table header
+    if (section === 'notes') {
+      const candidateBoxes = getRowCellBoxes(row);
+      const nextHeader = detectTableHeader(candidateBoxes);
+      if (nextHeader) {
+        section = nextHeader.kind;
+        if (nextHeader.kind === 'scenes') {
+          sceneColMap = nextHeader.map;
+          castColMap = null;
+        } else if (nextHeader.kind === 'cast') {
+          castColMap = nextHeader.map;
+          sceneColMap = null;
+        }
+        continue;
+      }
+      appendNoteLine(text, false);
       continue;
     }
 
@@ -1658,7 +1949,8 @@ export function detectCallSheetFromRows(rawRows = []) {
     cast = extractScreenplayCharacters(rows);
   }
 
-  return { shootDay, scenes, cast };
+  const notes = noteLines.join('\n').trim();
+  return { shootDay, scenes, cast, notes };
 }
 
 export function detectCallSheetFromText(text = '') {
@@ -1804,7 +2096,7 @@ export async function extractCallSheetFromPdfFile(file) {
     allRows.push(...reconstructRowsFromPdfItems(textContent.items));
   }
 
-  const { shootDay, scenes, cast } = detectCallSheetFromRows(allRows);
+  const { shootDay, scenes, cast, notes } = detectCallSheetFromRows(allRows);
   return {
     pageCount: pdf.numPages,
     hasText: allRows.length > 0,
@@ -1812,5 +2104,6 @@ export async function extractCallSheetFromPdfFile(file) {
     shootDay,
     scenes,
     cast,
+    notes,
   };
 }

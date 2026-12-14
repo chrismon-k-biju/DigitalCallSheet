@@ -57,7 +57,7 @@ function hexToRgb(hex) {
  * Generates clean, multi-page binary PDF bytes for the call sheet (no external dependencies).
  */
 export function buildCallSheetPdfBytes(callSheet) {
-  const { shootDay, scenes = [], cast = [] } = callSheet;
+  const { shootDay, scenes = [], cast = [], notes = '' } = callSheet;
   const timeline = buildTimeline(callSheet);
   const dateLabel = formatShootDate(shootDay.date) || '-';
   const callLabel = formatTime(shootDay.generalCallTime).replace('\u2014', '-');
@@ -83,7 +83,7 @@ export function buildCallSheetPdfBytes(callSheet) {
     );
   };
 
-  const drawText = (x, textY, text, { font = 'F1', size = 10, color = '#171614' } = {}) => {
+  const drawText = (x, textY, text, { font = 'F1', size = 10, color = '#051F20' } = {}) => {
     const safe = escapePdfString(text);
     if (!safe) return;
     ops.push(`BT /${font} ${size} Tf ${hexToRgb(color)} rg 1 0 0 1 ${x.toFixed(1)} ${textY.toFixed(1)} Tm (${safe}) Tj ET`);
@@ -92,10 +92,10 @@ export function buildCallSheetPdfBytes(callSheet) {
   // --- Header Banner on Page 1 ---
   const headerH = 82 + Math.max(0, locationLines.length - 1) * 14;
   const headerBottom = y - headerH;
-  fillRect(MARGIN, headerBottom, CONTENT_W, headerH, '#171614');
+  fillRect(MARGIN, headerBottom, CONTENT_W, headerH, '#051F20');
 
   // Left: CALL SHEET + Date
-  drawText(MARGIN + 18, y - 22, 'CALL SHEET', { font: 'F3', size: 8, color: '#A8A298' });
+  drawText(MARGIN + 18, y - 22, 'CALL SHEET', { font: 'F3', size: 8, color: '#8EB69B' });
   drawText(MARGIN + 18, y - 42, dateLabel, { font: 'F2', size: 15, color: '#FFFFFF' });
 
   // Right: General Call Box
@@ -103,18 +103,18 @@ export function buildCallSheetPdfBytes(callSheet) {
   const boxH = 42;
   const boxX = MARGIN + CONTENT_W - boxW - 16;
   const boxY = y - 54;
-  fillRect(boxX, boxY, boxW, boxH, '#252320');
-  drawText(boxX + 12, boxY + 28, 'GENERAL CALL', { font: 'F3', size: 7.5, color: '#F18B7C' });
-  drawText(boxX + 12, boxY + 11, callLabel, { font: 'F3', size: 13, color: '#FFFFFF' });
+  fillRect(boxX, boxY, boxW, boxH, '#163832');
+  drawText(boxX + 12, boxY + 28, 'GENERAL CALL', { font: 'F3', size: 7.5, color: '#8EB69B' });
+  drawText(boxX + 12, boxY + 11, callLabel, { font: 'F3', size: 13, color: '#DAF1DE' });
 
   // Divider + Location inside header
   const locRuleY = headerBottom + 16 + locationLines.length * 14;
-  strokeLine(MARGIN + 18, locRuleY, MARGIN + CONTENT_W - 18, locRuleY, '#34322E', 0.6);
+  strokeLine(MARGIN + 18, locRuleY, MARGIN + CONTENT_W - 18, locRuleY, '#235347', 0.7);
   locationLines.forEach((line, idx) => {
     drawText(MARGIN + 18, locRuleY - 14 - idx * 14, idx === 0 ? `Location: ${line}` : line, {
       font: 'F1',
       size: 9.5,
-      color: '#EAE6DE',
+      color: '#DAF1DE',
     });
   });
 
@@ -122,22 +122,22 @@ export function buildCallSheetPdfBytes(callSheet) {
 
   // --- Section Subheader ---
   const drawScheduleHeader = () => {
-    drawText(MARGIN, y, 'SCHEDULE - TIME ORDER', { font: 'F3', size: 8.5, color: '#7A746A' });
+    drawText(MARGIN, y, 'SCHEDULE - TIME ORDER', { font: 'F3', size: 8.5, color: '#235347' });
     const countLabel = `${scenes.length} ${scenes.length === 1 ? 'scene' : 'scenes'} - ${cast.length} cast`;
     drawText(MARGIN + CONTENT_W - countLabel.length * 5.1, y, countLabel, {
       font: 'F3',
       size: 8.5,
-      color: '#7A746A',
+      color: '#235347',
     });
     y -= 10;
-    strokeLine(MARGIN, y, MARGIN + CONTENT_W, y, '#DFD9CE', 0.8);
+    strokeLine(MARGIN, y, MARGIN + CONTENT_W, y, '#8EB69B', 0.8);
     y -= 16;
   };
 
   drawScheduleHeader();
 
   if (timeline.length === 0) {
-    drawText(MARGIN, y - 8, 'No schedule items added.', { font: 'F1', size: 10, color: '#7A746A' });
+    drawText(MARGIN, y - 8, 'No schedule items added.', { font: 'F1', size: 10, color: '#235347' });
   } else {
     const timeColX = MARGIN + 4;
     const bodyColX = MARGIN + 82;
@@ -147,31 +147,31 @@ export function buildCallSheetPdfBytes(callSheet) {
       let primaryLines = [];
       let secondaryLines = [];
       let badgeText = '';
-      let badgeBg = '#171614';
-      let badgeFg = '#FFFFFF';
-      let timeColor = '#171614';
+      let badgeBg = '#051F20';
+      let badgeFg = '#DAF1DE';
+      let timeColor = '#051F20';
       let rowHighlight = null;
 
       if (entry.type === 'general') {
         badgeText = 'CREW CALL';
-        badgeBg = '#C83E2B';
-        badgeFg = '#FFFFFF';
-        timeColor = '#C83E2B';
-        rowHighlight = '#FDF6F4';
+        badgeBg = '#0B2B26';
+        badgeFg = '#DAF1DE';
+        timeColor = '#051F20';
+        rowHighlight = '#DAF1DE';
         primaryLines = ['General Call'];
         if (entry.subtitle) secondaryLines = wrapText(entry.subtitle, 64);
       } else if (entry.type === 'cast') {
         badgeText = 'CAST';
-        badgeBg = '#EAF1F8';
-        badgeFg = '#2B5278';
-        timeColor = '#2B5278';
+        badgeBg = '#DAF1DE';
+        badgeFg = '#163832';
+        timeColor = '#235347';
         primaryLines = entry.character ? wrapText(entry.character, 54) : [];
         secondaryLines = entry.name ? wrapText(entry.name, 64) : [];
       } else {
         badgeText = entry.sceneNumber ? `SC ${entry.sceneNumber}` : 'SCENE';
-        badgeBg = '#171614';
-        badgeFg = '#FFFFFF';
-        timeColor = '#171614';
+        badgeBg = '#051F20';
+        badgeFg = '#DAF1DE';
+        timeColor = '#051F20';
         primaryLines = entry.description ? wrapText(entry.description, 64) : [];
       }
 
@@ -202,7 +202,7 @@ export function buildCallSheetPdfBytes(callSheet) {
       if (entry.type === 'scene') {
         textCursorY -= 15;
         for (const line of primaryLines) {
-          drawText(bodyColX, textCursorY, line, { font: 'F1', size: 10, color: '#24221F' });
+          drawText(bodyColX, textCursorY, line, { font: 'F1', size: 10, color: '#0B2B26' });
           textCursorY -= 14;
         }
       } else {
@@ -210,14 +210,14 @@ export function buildCallSheetPdfBytes(callSheet) {
           drawText(bodyColX + badgeW + 8, topTextY, primaryLines[0], {
             font: 'F2',
             size: 10,
-            color: '#171614',
+            color: '#051F20',
           });
           textCursorY -= 14;
           for (let i = 1; i < primaryLines.length; i += 1) {
             drawText(bodyColX, textCursorY, primaryLines[i], {
               font: 'F2',
               size: 10,
-              color: '#171614',
+              color: '#051F20',
             });
             textCursorY -= 14;
           }
@@ -226,13 +226,42 @@ export function buildCallSheetPdfBytes(callSheet) {
         }
 
         for (const line of secondaryLines) {
-          drawText(bodyColX, textCursorY, line, { font: 'F1', size: 9.2, color: '#5A554E' });
+          drawText(bodyColX, textCursorY, line, { font: 'F1', size: 9.2, color: '#235347' });
           textCursorY -= 13;
         }
       }
 
       y -= rowH;
-      strokeLine(MARGIN, y + 4, MARGIN + CONTENT_W, y + 4, '#EFECE6', 0.5);
+      strokeLine(MARGIN, y + 4, MARGIN + CONTENT_W, y + 4, '#DAF1DE', 0.6);
+    }
+  }
+
+  // --- Additional Notes Section ---
+  const trimmedNotes = String(notes || '').trim();
+  if (trimmedNotes) {
+    const paragraphs = trimmedNotes.split(/\r?\n/).filter((p) => p.trim());
+    const wrappedNoteLines = [];
+    for (const para of paragraphs) {
+      wrappedNoteLines.push(...wrapText(para, 82));
+    }
+
+    if (wrappedNoteLines.length > 0) {
+      y -= 14;
+      if (y - 38 < MARGIN + 20) {
+        pushPage();
+      }
+      drawText(MARGIN, y, 'ADDITIONAL NOTES', { font: 'F3', size: 8.5, color: '#235347' });
+      y -= 10;
+      strokeLine(MARGIN, y, MARGIN + CONTENT_W, y, '#8EB69B', 0.8);
+      y -= 14;
+
+      for (const line of wrappedNoteLines) {
+        if (y - 14 < MARGIN + 20) {
+          pushPage();
+        }
+        drawText(MARGIN, y, line, { font: 'F1', size: 9.5, color: '#0B2B26' });
+        y -= 14;
+      }
     }
   }
 
@@ -241,9 +270,9 @@ export function buildCallSheetPdfBytes(callSheet) {
   // Add subtle page footer to every page
   const totalPages = pages.length;
   const finalStreams = pages.map((stream, index) => {
-    const footer = `BT /F3 8 Tf ${hexToRgb('#8A847A')} rg 1 0 0 1 ${MARGIN} 24 Tm (${escapePdfString(
+    const footer = `BT /F3 8 Tf ${hexToRgb('#235347')} rg 1 0 0 1 ${MARGIN} 24 Tm (${escapePdfString(
       `Call Sheet${shootDay.date ? ` - ${shootDay.date}` : ''}`
-    )}) Tj ET\nBT /F3 8 Tf ${hexToRgb('#8A847A')} rg 1 0 0 1 ${PAGE_W - MARGIN - 54} 24 Tm (Page ${
+    )}) Tj ET\nBT /F3 8 Tf ${hexToRgb('#235347')} rg 1 0 0 1 ${PAGE_W - MARGIN - 54} 24 Tm (Page ${
       index + 1
     } of ${totalPages}) Tj ET`;
     return `${stream}\n${footer}\n`;

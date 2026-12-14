@@ -56,18 +56,6 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  const enterEditMode = () => {
-    setIsSharedMode(false);
-    setMobileTab('edit');
-    if (window.location.hash.startsWith('#sheet=')) {
-      window.history.replaceState(
-        null,
-        '',
-        window.location.pathname + window.location.search
-      );
-    }
-  };
-
   const update = (updater) => {
     setIsSharedMode(false);
     setCallSheet(updater);
@@ -93,27 +81,28 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <nav className="no-print sticky top-0 z-20 border-b border-[#E2DDD3] bg-[#F5F3EE]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#171614] text-white">
-              <Clapperboard className="h-3.5 w-3.5" />
+    <div className="min-h-screen flex flex-col overflow-x-hidden">
+      <nav className="no-print sticky top-0 z-20 border-b border-[#8EB69B]/40 bg-[#F1F7F3]/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-6 sm:py-3">
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#051F20] text-[#DAF1DE] shadow-xs">
+              <Clapperboard className="h-4 w-4" />
             </div>
-            <span className="text-sm font-bold tracking-tight text-[#171614]">
+            <span className="font-[var(--font-display)] text-[15px] font-bold tracking-[-0.02em] text-[#051F20]">
               CallSheet
             </span>
           </div>
 
+          {/* Tablet inline Edit | Call Sheet switcher (640px - 1023px) */}
           {!isSharedMode && (
-            <div className="flex lg:hidden items-center rounded-xl bg-[#E9E5DC] p-0.5">
+            <div className="hidden sm:flex lg:hidden items-center rounded-xl bg-[#DAF1DE]/80 p-0.5 border border-[#8EB69B]/35">
               <button
                 type="button"
                 onClick={() => setMobileTab('edit')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
                   mobileTab === 'edit'
-                    ? 'bg-white text-[#171614] shadow-xs'
-                    : 'text-[#625D55]'
+                    ? 'bg-[#051F20] text-[#DAF1DE] shadow-xs'
+                    : 'text-[#163832]'
                 }`}
               >
                 <PencilLine className="h-3.5 w-3.5" />
@@ -122,10 +111,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setMobileTab('sheet')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
                   mobileTab === 'sheet'
-                    ? 'bg-white text-[#171614] shadow-xs'
-                    : 'text-[#625D55]'
+                    ? 'bg-[#051F20] text-[#DAF1DE] shadow-xs'
+                    : 'text-[#163832]'
                 }`}
               >
                 <Smartphone className="h-3.5 w-3.5" />
@@ -134,53 +123,87 @@ export default function App() {
             </div>
           )}
 
-          <div className="flex items-center gap-2">
-            {isSharedMode && (
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => downloadCallSheetPdf(callSheet)}
+              aria-label="Download PDF"
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 sm:px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                isSharedMode
+                  ? 'bg-[#0B2B26] text-[#DAF1DE] hover:bg-[#163832]'
+                  : 'border border-[#8EB69B]/70 bg-white text-[#0B2B26] hover:border-[#235347] hover:bg-[#DAF1DE]/35'
+              }`}
+            >
+              <Download
+                className={`h-3.5 w-3.5 ${
+                  isSharedMode ? 'text-[#DAF1DE]' : 'text-[#235347]'
+                }`}
+              />
+              <span className={isSharedMode ? 'inline' : 'hidden sm:inline'}>
+                Download PDF
+              </span>
+            </button>
+
+            {!isSharedMode && (
               <button
                 type="button"
-                onClick={enterEditMode}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDD7CC] bg-white px-3 py-1.5 text-xs font-medium text-[#171614] hover:border-[#171614] cursor-pointer"
+                onClick={handleCopyShareLink}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 sm:px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  copied
+                    ? 'bg-[#235347] text-[#DAF1DE]'
+                    : 'bg-[#0B2B26] text-[#DAF1DE] hover:bg-[#163832]'
+                }`}
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="h-3.5 w-3.5" />
+                    <span>Copy link</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Dedicated full-width Edit | Call Sheet switcher on compact phones (< 640px) */}
+        {!isSharedMode && (
+          <div className="sm:hidden border-t border-[#8EB69B]/25 px-3.5 py-2">
+            <div className="grid grid-cols-2 rounded-xl bg-[#DAF1DE]/80 p-0.5 border border-[#8EB69B]/35">
+              <button
+                type="button"
+                onClick={() => setMobileTab('edit')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium cursor-pointer transition-colors ${
+                  mobileTab === 'edit'
+                    ? 'bg-[#051F20] text-[#DAF1DE] shadow-xs'
+                    : 'text-[#163832]'
+                }`}
               >
                 <PencilLine className="h-3.5 w-3.5" />
                 Edit
               </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => downloadCallSheetPdf(callSheet)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDD7CC] bg-white px-3 py-1.5 text-xs font-medium text-[#171614] hover:border-[#171614] transition-colors cursor-pointer"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Download PDF</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCopyShareLink}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                copied
-                  ? 'bg-[#1D6F42] text-white'
-                  : 'bg-[#171614] text-white hover:bg-[#2F2D29]'
-              }`}
-            >
-              {copied ? (
-                <>
-                  <Check className="h-3.5 w-3.5" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Link2 className="h-3.5 w-3.5" />
-                  <span>Copy link</span>
-                </>
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={() => setMobileTab('sheet')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium cursor-pointer transition-colors ${
+                  mobileTab === 'sheet'
+                    ? 'bg-[#051F20] text-[#DAF1DE] shadow-xs'
+                    : 'text-[#163832]'
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                Call Sheet
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </nav>
 
-      <main className="print-main mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:px-6 sm:py-7">
+      <main className="print-main mx-auto w-full max-w-6xl flex-1 px-3.5 py-4 sm:px-6 sm:py-7">
         {isSharedMode ? (
           <div className="print-sheet-container mx-auto max-w-lg">
             <CallSheetView callSheet={callSheet} />
@@ -208,25 +231,37 @@ export default function App() {
                     shootDay: incomingShootDay = null,
                     scenes: incomingScenes = [],
                     cast: incomingCast = [],
+                    notes: incomingNotes = '',
                   },
                   replaceExisting = false
                 ) =>
                   update((prev) => ({
                     ...prev,
                     shootDay: incomingShootDay
-                      ? {
-                          date: incomingShootDay.date || prev.shootDay.date,
-                          location:
-                            incomingShootDay.location || prev.shootDay.location,
-                          locationCoords:
-                            incomingShootDay.location &&
-                            incomingShootDay.location !== prev.shootDay.location
-                              ? null
-                              : prev.shootDay.locationCoords,
-                          generalCallTime:
-                            incomingShootDay.generalCallTime ||
-                            prev.shootDay.generalCallTime,
-                        }
+                      ? replaceExisting
+                        ? {
+                            date: incomingShootDay.date || '',
+                            location: incomingShootDay.location || '',
+                            locationCoords:
+                              incomingShootDay.location === prev.shootDay.location
+                                ? prev.shootDay.locationCoords
+                                : null,
+                            generalCallTime:
+                              incomingShootDay.generalCallTime || '',
+                          }
+                        : {
+                            date: incomingShootDay.date || prev.shootDay.date,
+                            location:
+                              incomingShootDay.location || prev.shootDay.location,
+                            locationCoords:
+                              incomingShootDay.location &&
+                              incomingShootDay.location !== prev.shootDay.location
+                                ? null
+                                : prev.shootDay.locationCoords,
+                            generalCallTime:
+                              incomingShootDay.generalCallTime ||
+                              prev.shootDay.generalCallTime,
+                          }
                       : prev.shootDay,
                     scenes: replaceExisting
                       ? incomingScenes.length > 0
@@ -238,6 +273,11 @@ export default function App() {
                         ? incomingCast
                         : prev.cast
                       : [...prev.cast, ...incomingCast],
+                    notes: incomingNotes
+                      ? replaceExisting || !prev.notes.trim()
+                        ? incomingNotes
+                        : `${prev.notes.trim()}\n${incomingNotes}`
+                      : prev.notes,
                   }))
                 }
                 onUpdateScene={(updated) =>
@@ -271,12 +311,15 @@ export default function App() {
                     cast: prev.cast.filter((cm) => cm.id !== id),
                   }))
                 }
+                onChangeNotes={(notes) =>
+                  update((prev) => ({ ...prev, notes }))
+                }
                 onClearAll={() => update(() => createEmptyCallSheet())}
               />
             </div>
 
             <div
-              className={`print-sheet-container print:block print:static lg:col-span-5 lg:sticky lg:top-[72px] ${
+              className={`print-sheet-container print:block print:static lg:col-span-5 lg:sticky lg:top-[76px] ${
                 mobileTab === 'sheet' ? 'block' : 'hidden lg:block'
               }`}
             >

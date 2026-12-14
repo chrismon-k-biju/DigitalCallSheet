@@ -14,6 +14,7 @@ export function createEmptyCallSheet() {
     },
     scenes: [],
     cast: [],
+    notes: '',
   };
 }
 
@@ -264,6 +265,7 @@ function fromBase64Url(str) {
  */
 export function encodeCallSheetToHash(callSheet) {
   const coords = normalizeCoords(callSheet.shootDay.locationCoords);
+  const notes = String(callSheet.notes || '').trim();
   const payload = {
     d: [
       callSheet.shootDay.date || '',
@@ -271,6 +273,7 @@ export function encodeCallSheetToHash(callSheet) {
       callSheet.shootDay.generalCallTime || '',
     ],
     ...(coords ? { g: [coords.lat, coords.lng] } : {}),
+    ...(notes ? { n: notes } : {}),
     s: (callSheet.scenes || []).map((sc) => [
       sc.sceneNumber || '',
       sc.description || '',
@@ -320,6 +323,7 @@ export function decodeCallSheetFromHash(hash) {
             callTime: String(row?.[2] ?? ''),
           }))
         : [],
+      notes: String(parsed.n ?? ''),
     };
   } catch {
     return null;
@@ -341,6 +345,7 @@ export function loadStoredCallSheet() {
       },
       scenes: Array.isArray(parsed.scenes) ? parsed.scenes : [],
       cast: Array.isArray(parsed.cast) ? parsed.cast : [],
+      notes: String(parsed.notes ?? ''),
     };
   } catch {
     return null;
