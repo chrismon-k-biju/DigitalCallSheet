@@ -10,7 +10,7 @@ import { downloadCallSheetPdf } from '../utils/pdfExporter';
 export default function CallSheetView({ callSheet }) {
   const { shootDay, scenes, cast } = callSheet;
   const formattedDate = formatShootDate(shootDay.date);
-  const mapsUrl = getMapsUrl(shootDay.location);
+  const mapsUrl = getMapsUrl(shootDay.location, shootDay.locationCoords);
   const timeline = buildTimeline(callSheet);
 
   return (

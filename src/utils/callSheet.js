@@ -9,11 +9,122 @@ export function createEmptyCallSheet() {
     shootDay: {
       date: '',
       location: '',
+      locationCoords: null,
       generalCallTime: '',
     },
     scenes: [],
     cast: [],
   };
+}
+
+export function normalizeCoords(coords) {
+  if (!coords || typeof coords !== 'object') return null;
+  const lat = Number(coords.lat);
+  const lng = Number(coords.lng);
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    return null;
+  }
+  return {
+    lat: Number(lat.toFixed(6)),
+    lng: Number(lng.toFixed(6)),
+  };
+}
+
+/**
+ * Parses a pasted Google Maps URL (or raw "lat, lng" pair) into { location, coords }.
+ * Returns null if the input is not a Maps link or coordinate pair.
+ */
+export function parseGoogleMapsUrl(input) {
+  const raw = String(input || '').trim();
+  if (!raw) return null;
+
+  // Raw "lat, lng" coordinate pair
+  const rawCoordMatch = raw.match(
+    /^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/
+  );
+  if (rawCoordMatch) {
+    const coords = normalizeCoords({
+      lat: rawCoordMatch[1],
+      lng: rawCoordMatch[2],
+    });
+    if (coords) return { location: '', coords };
+  }
+
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+
+  const host = url.hostname.toLowerCase();
+  const isGoogleMaps =
+    host.includes('google.') &&
+    (url.pathname.startsWith('/maps') || host.startsWith('maps.'));
+  const isShortMaps = host === 'maps.app.goo.gl' || host === 'goo.gl';
+
+  if (!isGoogleMaps && !isShortMaps) return null;
+
+  let location = '';
+  let coords = null;
+
+  // 1. Exact place pin coordinates (!3dLAT!4dLNG) take priority over viewport @LAT,LNG
+  const pinMatch = raw.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/);
+  if (pinMatch) {
+    coords = normalizeCoords({ lat: pinMatch[1], lng: pinMatch[2] });
+  }
+
+  // 2. Viewport / center coordinates (@LAT,LNG)
+  if (!coords) {
+    const atMatch = raw.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/);
+    if (atMatch) {
+      coords = normalizeCoords({ lat: atMatch[1], lng: atMatch[2] });
+    }
+  }
+
+  // 3. Place name from /maps/place/<Place+Name>/
+  const placeMatch = url.pathname.match(/\/maps\/place\/([^/]+)/i);
+  if (placeMatch && placeMatch[1]) {
+    try {
+      location = decodeURIComponent(placeMatch[1].replace(/\+/g, ' ')).trim();
+    } catch {
+      location = placeMatch[1].replace(/\+/g, ' ').trim();
+    }
+  }
+
+  // 4. Query parameter (?q=... or ?query=... or ?ll=...)
+  const qParam =
+    url.searchParams.get('query') ||
+    url.searchParams.get('q') ||
+    url.searchParams.get('destination') ||
+    '';
+  const llParam = url.searchParams.get('ll') || '';
+
+  if (llParam && !coords) {
+    const llMatch = llParam.match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);
+    if (llMatch) coords = normalizeCoords({ lat: llMatch[1], lng: llMatch[2] });
+  }
+
+  if (qParam) {
+    const qCoord = qParam
+      .trim()
+      .match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);
+    if (qCoord) {
+      if (!coords) coords = normalizeCoords({ lat: qCoord[1], lng: qCoord[2] });
+    } else if (!location) {
+      location = qParam.trim();
+    }
+  }
+
+  if (!location && !coords) return null;
+  return { location, coords };
 }
 
 export function timeToMinutes(timeStr) {
@@ -152,12 +263,14 @@ function fromBase64Url(str) {
  * Encodes the call sheet into a URL hash so it can be opened on any phone without sign-in.
  */
 export function encodeCallSheetToHash(callSheet) {
+  const coords = normalizeCoords(callSheet.shootDay.locationCoords);
   const payload = {
     d: [
       callSheet.shootDay.date || '',
       callSheet.shootDay.location || '',
       callSheet.shootDay.generalCallTime || '',
     ],
+    ...(coords ? { g: [coords.lat, coords.lng] } : {}),
     s: (callSheet.scenes || []).map((sc) => [
       sc.sceneNumber || '',
       sc.description || '',
@@ -184,9 +297,13 @@ export function decodeCallSheetFromHash(hash) {
     const date = String(parsed.d[isLegacy ? 1 : 0] ?? '');
     const location = String(parsed.d[isLegacy ? 2 : 1] ?? '');
     const generalCallTime = String(parsed.d[isLegacy ? 3 : 2] ?? '');
+    const locationCoords =
+      Array.isArray(parsed.g) && parsed.g.length === 2
+        ? normalizeCoords({ lat: parsed.g[0], lng: parsed.g[1] })
+        : null;
 
     return {
-      shootDay: { date, location, generalCallTime },
+      shootDay: { date, location, locationCoords, generalCallTime },
       scenes: Array.isArray(parsed.s)
         ? parsed.s.map((row, i) => ({
             id: `sc-shared-${i}`,
@@ -219,6 +336,7 @@ export function loadStoredCallSheet() {
       shootDay: {
         date: String(parsed.shootDay.date ?? ''),
         location: String(parsed.shootDay.location ?? ''),
+        locationCoords: normalizeCoords(parsed.shootDay.locationCoords),
         generalCallTime: String(parsed.shootDay.generalCallTime ?? ''),
       },
       scenes: Array.isArray(parsed.scenes) ? parsed.scenes : [],
@@ -237,7 +355,11 @@ export function saveStoredCallSheet(callSheet) {
   }
 }
 
-export function getMapsUrl(location) {
+export function getMapsUrl(location, locationCoords = null) {
+  const coords = normalizeCoords(locationCoords);
+  if (coords) {
+    return `https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`;
+  }
   if (!location || !location.trim()) return null;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location.trim())}`;
 }

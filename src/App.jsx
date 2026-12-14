@@ -203,9 +203,31 @@ export default function App() {
                 onAddScene={(scene) =>
                   update((prev) => ({ ...prev, scenes: [...prev.scenes, scene] }))
                 }
-                onImportPdfData={({ scenes: incomingScenes = [], cast: incomingCast = [] }, replaceExisting = false) =>
+                onImportPdfData={(
+                  {
+                    shootDay: incomingShootDay = null,
+                    scenes: incomingScenes = [],
+                    cast: incomingCast = [],
+                  },
+                  replaceExisting = false
+                ) =>
                   update((prev) => ({
                     ...prev,
+                    shootDay: incomingShootDay
+                      ? {
+                          date: incomingShootDay.date || prev.shootDay.date,
+                          location:
+                            incomingShootDay.location || prev.shootDay.location,
+                          locationCoords:
+                            incomingShootDay.location &&
+                            incomingShootDay.location !== prev.shootDay.location
+                              ? null
+                              : prev.shootDay.locationCoords,
+                          generalCallTime:
+                            incomingShootDay.generalCallTime ||
+                            prev.shootDay.generalCallTime,
+                        }
+                      : prev.shootDay,
                     scenes: replaceExisting
                       ? incomingScenes.length > 0
                         ? incomingScenes
