@@ -1,4 +1,5 @@
-import { Download, ExternalLink, MapPin, Printer } from 'lucide-react';
+import { useState } from 'react';
+import { Download, ExternalLink, Loader2, MapPin, Printer } from 'lucide-react';
 import {
   buildTimeline,
   formatShootDate,
@@ -8,11 +9,25 @@ import {
 import { downloadCallSheetPdf } from '../utils/pdfExporter';
 
 export default function CallSheetView({ callSheet }) {
+  const [downloading, setDownloading] = useState(false);
   const { shootDay, scenes, cast, notes } = callSheet;
   const formattedDate = formatShootDate(shootDay.date);
   const mapsUrl = getMapsUrl(shootDay.location, shootDay.locationCoords);
   const timeline = buildTimeline(callSheet);
   const trimmedNotes = String(notes || '').trim();
+
+  const handleDownload = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      await downloadCallSheetPdf(callSheet);
+    } catch (err) {
+      console.error('Failed to download call sheet PDF:', err);
+      window.alert('Could not generate the PDF. Please try again.');
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <article className="print-sheet w-full overflow-hidden rounded-2xl border border-[#8EB69B]/55 bg-white shadow-[0_10px_30px_rgba(5,31,32,0.08)]">
@@ -182,11 +197,16 @@ export default function CallSheetView({ callSheet }) {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => downloadCallSheetPdf(callSheet)}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#0B2B26] px-3 py-1.5 text-xs font-medium text-[#DAF1DE] hover:bg-[#163832] transition-colors cursor-pointer"
+            disabled={downloading}
+            onClick={handleDownload}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#0B2B26] px-3 py-1.5 text-xs font-medium text-[#DAF1DE] hover:bg-[#163832] disabled:opacity-60 transition-colors cursor-pointer"
           >
-            <Download className="h-3.5 w-3.5" />
-            Download PDF
+            {downloading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+            {downloading ? 'Preparing…' : 'Download PDF'}
           </button>
           <button
             type="button"

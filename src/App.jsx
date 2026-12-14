@@ -4,6 +4,7 @@ import {
   Clapperboard,
   Download,
   Link2,
+  Loader2,
   PencilLine,
   Smartphone,
 } from 'lucide-react';
@@ -36,6 +37,20 @@ export default function App() {
     initial.openedFromShare ? 'sheet' : 'edit'
   );
   const [copied, setCopied] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  const handleDownloadPdf = async () => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      await downloadCallSheetPdf(callSheet);
+    } catch (err) {
+      console.error('Failed to download call sheet PDF:', err);
+      window.alert('Could not generate the PDF. Please try again.');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   useEffect(() => {
     if (!isSharedMode) {
@@ -126,21 +141,30 @@ export default function App() {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => downloadCallSheetPdf(callSheet)}
+              disabled={downloadingPdf}
+              onClick={handleDownloadPdf}
               aria-label="Download PDF"
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 sm:px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 sm:px-3.5 py-1.5 text-xs font-medium disabled:opacity-60 transition-colors cursor-pointer ${
                 isSharedMode
                   ? 'bg-[#0B2B26] text-[#DAF1DE] hover:bg-[#163832]'
                   : 'border border-[#8EB69B]/70 bg-white text-[#0B2B26] hover:border-[#235347] hover:bg-[#DAF1DE]/35'
               }`}
             >
-              <Download
-                className={`h-3.5 w-3.5 ${
-                  isSharedMode ? 'text-[#DAF1DE]' : 'text-[#235347]'
-                }`}
-              />
+              {downloadingPdf ? (
+                <Loader2
+                  className={`h-3.5 w-3.5 animate-spin ${
+                    isSharedMode ? 'text-[#DAF1DE]' : 'text-[#235347]'
+                  }`}
+                />
+              ) : (
+                <Download
+                  className={`h-3.5 w-3.5 ${
+                    isSharedMode ? 'text-[#DAF1DE]' : 'text-[#235347]'
+                  }`}
+                />
+              )}
               <span className={isSharedMode ? 'inline' : 'hidden sm:inline'}>
-                Download PDF
+                {downloadingPdf ? 'Preparing…' : 'Download PDF'}
               </span>
             </button>
 
